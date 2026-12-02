@@ -3,24 +3,20 @@ name: Build Release
 on: 
   workflow_dispatch:
   push:
-    branch: "main"
+    branches:
+      - "main"
 
 jobs:
-
-  # Validate Repository Configuration
   config:
     runs-on: ubuntu-latest
     outputs:
       config_package: ${{ steps.config_package.outputs.configPackage }}
     steps:
-
-    # Ensure that required repository variable has been created for the Package
-    - name: Validate Package Config
-      id: config_package
-      run: |
+      - name: Validate Package Config
+        id: config_package
+        run: |
           echo "configPackage=true" >> $GITHUB_OUTPUT;
 
-  # Get Version
   GetTargetVersion:
     needs: config
     runs-on: ubuntu-latest
@@ -30,22 +26,20 @@ jobs:
     env:
       packagePath: .
     steps:
-      # Checkout Local Repository
       - name: Checkout
-        uses: actions/checkout@3df4ab11eba7bda6032a0b82a6bb43b11571feac
+        uses: actions/checkout@v4
 
-      # Get the Package version based on the package.json file
       - name: Get Version
         id: version
         uses: zoexx/github-action-json-file-properties@b9f36ce6ee6fe2680cd3c32b2c62e22eade7e590
         with: 
-            file_path: "${{ env.packagePath }}/package.json"
-            prop_path: "version"
+          file_path: "${{ env.packagePath }}/package.json"
+          prop_path: "version"
 
-      # Check Exist
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - uses: rickstaa/action-contains-tag@v1
         id: contains_tag
         with:
@@ -53,8 +47,6 @@ jobs:
           tag: "${{ steps.version.outputs.value }}"
           frail: false
 
-  # Build and release the Package
-  # If the repository is not configured properly, this job will be skipped
   build:
     needs: GetTargetVersion
     runs-on: ubuntu-latest
@@ -64,38 +56,31 @@ jobs:
       packagePath: .
     if: always() && (needs.GetTargetVersion.outputs.TagExist == 'false')
     steps:
-
-      # Checkout Local Repository
       - name: Checkout
-        uses: actions/checkout@3df4ab11eba7bda6032a0b82a6bb43b11571feac
+        uses: actions/checkout@v4
 
-      #Configure the Environment Variables needed for releasing the Package
-      - name : Set Environment Variables1
+      - name: Set Environment Variables1
         run: |
-           echo "version=${{ needs.GetTargetVersion.outputs.TargetVersion }}" >> $GITHUB_ENV
-           echo "RepoName=${GITHUB_REPOSITORY#${GITHUB_REPOSITORY_OWNER}/}" >> $GITHUB_ENV
+          echo "version=${{ needs.GetTargetVersion.outputs.TargetVersion }}" >> $GITHUB_ENV
+          echo "RepoName=${GITHUB_REPOSITORY#${GITHUB_REPOSITORY_OWNER}/}" >> $GITHUB_ENV
 
-      - name : Set Environment Variables2
+      - name: Set Environment Variables2
         run: |
-           echo "zipFile=${{ env.RepoName }}-${{ env.version }}".zip >> $GITHUB_ENV
+          echo "zipFile=${{ env.RepoName }}-${{ env.version }}.zip" >> $GITHUB_ENV
 
-      # Zip the Package for release
       - name: Create Package Zip
         working-directory: "${{ env.packagePath }}"
-        run: zip "${{ github.workspace }}/${{ env.zipFile }}" ./* -r -x .github .git '.git/*' '*~/*' '*.ps1*'
-      
-      # Build a list of .meta files for future use
+        run: zip "${{ github.workspace }}/${{ env.zipFile }}" ./* -r -x .github .git '.git/*' '*~/*' '*.ps1*' 'Generated/*'
+
       - name: Track Package Meta Files
         run: find "${{ env.packagePath }}/" -name \*.meta >> metaList
-      
-      # Make a release tag of the version from the package.json file 
+
       - name: Create Tag
         id: tag_version
         uses: rickstaa/action-create-tag@88dbf7ff6fe2405f8e8f6c6fdfd78829bc631f83
         with:
           tag: "${{ env.version }}"
-      
-      # Publish the Release to GitHub
+
       - name: Make Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844
         with:
